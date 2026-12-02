@@ -109,6 +109,37 @@ export function createRenderer(canvas) {
     context.strokeRect(WALL + 10, WALL + 10, FIELD.width - WALL * 2 - 20, FIELD.height - WALL * 2 - 20);
   }
 
+  function drawTractorBeam(state) {
+    const s = state.skiff;
+    if (s.pulse <= 0) return;
+    const reach = 164;
+    const half = 0.38;
+    const angle = state.aimAngle;
+    const fade = Math.min(1, s.pulse / 0.09);
+    const x = s.x + Math.cos(angle) * 15;
+    const y = s.y + Math.sin(angle) * 15;
+    const gradient = context.createLinearGradient(x, y, x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+    gradient.addColorStop(0, `rgba(158, 247, 255, ${0.48 * fade})`);
+    gradient.addColorStop(0.52, `rgba(75, 217, 255, ${0.24 * fade})`);
+    gradient.addColorStop(1, 'rgba(75, 217, 255, 0)');
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + Math.cos(angle - half) * reach, y + Math.sin(angle - half) * reach);
+    context.arc(x, y, reach, angle - half, angle + half);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = `rgba(225, 253, 255, ${0.98 * fade})`;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+    context.stroke();
+    context.restore();
+  }
+
   function drawScrap(state, time) {
     for (let i = 0; i < state.scrap.length; i += 1) {
       const c = state.scrap[i];
@@ -274,10 +305,15 @@ export function createRenderer(canvas) {
       const p = state.spark[i];
       if (!p.active) continue;
       context.globalAlpha = Math.max(0, Math.min(1, p.life / 0.4));
-      context.fillStyle = p.tone === 2 ? PALETTE.bad : p.tone === 1 ? PALETTE.skiff : PALETTE.scrap;
-      context.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r);
+      const blast = p.tone === 2;
+      context.fillStyle = blast ? PALETTE.bad : p.tone === 1 ? PALETTE.skiff : PALETTE.scrap;
+      context.shadowColor = blast ? PALETTE.bad : 'transparent';
+      context.shadowBlur = blast ? 9 : 0;
+      const size = p.r * (blast ? 1.35 : 1);
+      context.fillRect(p.x - size / 2, p.y - size / 2, size, size);
     }
     context.globalAlpha = 1;
+    context.shadowBlur = 0;
   }
 
   function drawSkiff(state, time) {
@@ -302,22 +338,28 @@ export function createRenderer(canvas) {
     context.fill();
 
     // Hull: a sharp salvage wedge, lit so the eye finds it first.
-    context.shadowColor = 'rgba(125, 255, 212, 0.95)';
-    context.shadowBlur = 22;
-    context.fillStyle = PALETTE.skiffTrail;
+    context.shadowColor = 'rgba(125, 255, 212, 1)';
+    context.shadowBlur = 24;
+    context.fillStyle = '#effffb';
     context.beginPath();
-    context.moveTo(-SKIFF.radius * 0.7, -SKIFF.radius * 0.95);
-    context.lineTo(SKIFF.radius * 0.9, 0);
-    context.lineTo(-SKIFF.radius * 0.7, SKIFF.radius * 0.95);
+    context.moveTo(SKIFF.radius * 1.18, 0);
+    context.lineTo(-SKIFF.radius * 0.78, -SKIFF.radius * 1.02);
+    context.lineTo(-SKIFF.radius * 0.5, 0);
+    context.lineTo(-SKIFF.radius * 0.78, SKIFF.radius * 1.02);
     context.closePath();
     context.fill();
+    context.shadowBlur = 0;
     context.fillStyle = PALETTE.skiff;
     context.beginPath();
-    context.moveTo(SKIFF.radius, 0);
-    context.lineTo(-SKIFF.radius * 0.55, -SKIFF.radius * 0.78);
-    context.lineTo(-SKIFF.radius * 0.55, SKIFF.radius * 0.78);
+    context.moveTo(SKIFF.radius * 0.9, 0);
+    context.lineTo(-SKIFF.radius * 0.62, -SKIFF.radius * 0.7);
+    context.lineTo(-SKIFF.radius * 0.34, 0);
+    context.lineTo(-SKIFF.radius * 0.62, SKIFF.radius * 0.7);
     context.closePath();
     context.fill();
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 1.5;
+    context.stroke();
     context.fillStyle = PALETTE.skiffCore;
     context.beginPath();
     context.arc(SKIFF.radius * 0.28, 0, SKIFF.radius * 0.26, 0, Math.PI * 2);
@@ -344,12 +386,12 @@ export function createRenderer(canvas) {
     text(String(state.score), FIELD.width / 2, 70, 44, PALETTE.text, 'center');
     context.shadowBlur = 0;
 
-    // Combo multiplier under the score.
+    // Combo meter at the lower edge leaves the ship-to-threat lane unobstructed.
     if (state.multiplier > 1) {
       const frac = Math.max(0, state.comboTimer / 2.4);
-      text(`x${state.multiplier}  CHAIN ${state.combo}`, FIELD.width / 2, 92, 16, PALETTE.warn, 'center');
+      text(`x${state.multiplier}  CHAIN ${state.combo}`, FIELD.width / 2, FIELD.height - 46, 16, PALETTE.warn, 'center');
       context.fillStyle = PALETTE.warn;
-      context.fillRect(FIELD.width / 2 - 60, 100, 120 * frac, 3);
+      context.fillRect(FIELD.width / 2 - 60, FIELD.height - 38, 120 * frac, 3);
     }
 
     // Wave: top-left.
@@ -414,9 +456,9 @@ export function createRenderer(canvas) {
   function drawTitle(best) {
     panel('HULLBREAK', [
       'the drift salvage run',
-      'Thrust with WASD / Arrows — aim with the mouse',
-      'Fire the tractor pulse (click or Space) to shred mines & drones',
-      'Scoop gold scrap fast to build a chain multiplier',
+      'WASD / Arrows: thrust • Mouse: aim',
+      'Space / Click: tractor pulse',
+      'Scoop scrap to build a score chain',
       `Best salvage: ${best.toLocaleString('en-US')}`,
     ], 'Press Space or click to launch', PALETTE.skiff);
   }
@@ -451,6 +493,7 @@ export function createRenderer(canvas) {
     context.setTransform(view.scale, 0, 0, view.scale, view.x + ox, view.y + oy);
 
     drawBackdrop(time);
+    drawTractorBeam(state);
     drawScrap(state, time);
     drawMines(state, time);
     drawShrapnel(state);

@@ -45,7 +45,7 @@ function saveBest(value) {
 
 
 function runShot(name) {
-  const scene = stageShot(name, world, seed);
+  const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
     renderer.draw(world.state, scene.screen, scene.camera);
@@ -170,6 +170,8 @@ window.__hullbreakInfo = () => {
     hulls: s.hulls,
     wave: s.wave,
     multiplier: s.multiplier,
+    combo: s.combo,
+    pulseActive: s.skiff.pulse > 0,
     activeScrap: s.scrap.filter((c) => c.active).length,
     activeMines: s.mine.filter((c) => c.active).length,
     activeDrones: s.drone.filter((c) => c.active).length,
